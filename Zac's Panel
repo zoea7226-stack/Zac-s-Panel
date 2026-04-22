@@ -1,0 +1,218 @@
+-- Zac Panel FULL + Tracker (LocalScript)
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+-- Prevent duplicate
+if game.CoreGui:FindFirstChild("ZacPanel") then
+	game.CoreGui.ZacPanel:Destroy()
+end
+
+-- GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ZacPanel"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game.CoreGui
+
+-- Toggle Button
+local Toggle = Instance.new("TextButton")
+Toggle.Size = UDim2.new(0,120,0,40)
+Toggle.Position = UDim2.new(0,10,0,100)
+Toggle.Text = "Zac Panel"
+Toggle.BackgroundColor3 = Color3.fromRGB(30,30,30)
+Toggle.TextColor3 = Color3.new(1,1,1)
+Toggle.Parent = ScreenGui
+
+-- Tracker Label (TOP CENTER)
+local Tracker = Instance.new("TextLabel")
+Tracker.Size = UDim2.new(0,200,0,40)
+Tracker.Position = UDim2.new(0.5,-100,0,20)
+Tracker.BackgroundTransparency = 1
+Tracker.TextColor3 = Color3.fromRGB(0,170,255)
+Tracker.TextScaled = true
+Tracker.Text = "0 m"
+Tracker.Parent = ScreenGui
+
+-- Main Frame
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0,300,0,350)
+Frame.Position = UDim2.new(0.1,0,0.2,0)
+Frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+Frame.Visible = false
+Frame.Parent = ScreenGui
+
+-- Scroll
+local Scroll = Instance.new("ScrollingFrame", Frame)
+Scroll.Size = UDim2.new(1,0,1,0)
+Scroll.CanvasSize = UDim2.new(0,0,0,500)
+Scroll.BackgroundTransparency = 1
+
+-- Player Input
+local PlayerBox = Instance.new("TextBox", Scroll)
+PlayerBox.Size = UDim2.new(1,-10,0,40)
+PlayerBox.Position = UDim2.new(0,5,0,5)
+PlayerBox.PlaceholderText = "Enter Player Name"
+
+-- Helper
+local function getTarget()
+	for _,p in pairs(Players:GetPlayers()) do
+		if string.lower(p.Name):find(string.lower(PlayerBox.Text)) then
+			return p
+		end
+	end
+end
+
+local y = 50
+local function makeButton(name, callback)
+	local b = Instance.new("TextButton", Scroll)
+	b.Size = UDim2.new(1,-10,0,40)
+	b.Position = UDim2.new(0,5,0,y)
+	b.Text = name
+	b.BackgroundColor3 = Color3.fromRGB(40,40,40)
+	b.TextColor3 = Color3.new(1,1,1)
+	y += 45
+	b.MouseButton1Click:Connect(callback)
+end
+
+-- Xray
+local xray = false
+makeButton("Xray / Unxray", function()
+	xray = not xray
+	for _,v in pairs(workspace:GetDescendants()) do
+		if v:IsA("BasePart") then
+			v.LocalTransparencyModifier = xray and 0.5 or 0
+		end
+	end
+end)
+
+-- TP
+makeButton("TP to Player", function()
+	local target = getTarget()
+	if target and target.Character and LocalPlayer.Character then
+		LocalPlayer.Character:MoveTo(target.Character:GetPivot().Position)
+	end
+end)
+
+-- Rejoin
+makeButton("Rejoin", function()
+	game:GetService("TeleportService"):Teleport(game.PlaceId)
+end)
+
+-- ESP
+local espOn = false
+local espObjects = {}
+
+local function applyESP(player)
+	if player == LocalPlayer then return end
+	
+	local function add(char)
+		if not espOn then return end
+		
+		if espObjects[player] then
+			espObjects[player]:Destroy()
+		end
+		
+		local h = Instance.new("Highlight")
+		h.FillTransparency = 1
+		h.OutlineColor = Color3.fromRGB(0,255,0)
+		h.Parent = char
+		
+		espObjects[player] = h
+	end
+	
+	if player.Character then add(player.Character) end
+	
+	player.CharacterAdded:Connect(function(char)
+		task.wait(1)
+		add(char)
+	end)
+end
+
+local function clearESP()
+	for _,v in pairs(espObjects) do
+		if v then v:Destroy() end
+	end
+	espObjects = {}
+end
+
+makeButton("ESP On / Off", function()
+	espOn = not espOn
+	
+	if espOn then
+		for _,p in pairs(Players:GetPlayers()) do
+			applyESP(p)
+		end
+		Players.PlayerAdded:Connect(applyESP)
+	else
+		clearESP()
+	end
+end)
+
+-- TRACKER SYSTEM
+local tracking = false
+
+makeButton("Track Player", function()
+	tracking = not tracking
+end)
+
+RunService.RenderStepped:Connect(function()
+	if not tracking then
+		Tracker.Text = "0 m"
+		return
+	end
+	
+	local target = getTarget()
+	if target and target.Character and LocalPlayer.Character then
+		local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+		local mRoot = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		
+		if tRoot and mRoot then
+			local dist = (tRoot.Position - mRoot.Position).Magnitude
+			Tracker.Text = math.floor(dist).." m"
+		end
+	end
+end)
+
+-- Toggle GUI
+Toggle.MouseButton1Click:Connect(function()
+	Frame.Visible = not Frame.Visible
+end)
+
+-- DRAG
+local dragging, dragInput, mousePos, framePos
+
+Frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		mousePos = input.Position
+		framePos = Frame.Position
+		
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+Frame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement
+	or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		local delta = input.Position - mousePos
+		Frame.Position = UDim2.new(
+			framePos.X.Scale,
+			framePos.X.Offset + delta.X,
+			framePos.Y.Scale,
+			framePos.Y.Offset + delta.Y
+		)
+	end
+end)
